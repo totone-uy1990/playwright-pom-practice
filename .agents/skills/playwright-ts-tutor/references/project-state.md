@@ -38,8 +38,9 @@ of an empty suite. Add `--pass-with-no-tests` when a command must exit 0.
 | `npm run format:check` | exit 0, `All matched files use Prettier code style!` |
 | `npx playwright test --list` | exit 1, `No tests found` (see above) |
 
-No test has ever run in this repo yet, so there is no passing-suite evidence to
-cite. Do not claim a run passed.
+All three browsers launch on this host (see the WebKit section). No test file has
+ever run in this repo yet, so there is no passing-suite evidence to cite from
+here. Do not claim a run passed.
 
 ## Config decisions in `playwright.config.ts`
 
@@ -56,37 +57,55 @@ cite. Do not claim a run passed.
   `webServer`, are commented out.
 - The dotenv import is commented out: no `.env` handling.
 
-## WebKit on this host: BROKEN (verified 2026-12-06)
+## WebKit on this host: WORKS — fixed with system packages (2026-12-06)
 
-`webkit-2388` cannot launch here. Measured exactly the way the wrapper measures it:
+All three browsers launch here. Verified end to end, no test file involved:
+
+```bash
+npx playwright screenshot --browser=chromium <url> /tmp/a.png   # exit 0
+npx playwright screenshot --browser=webkit   <url> /tmp/b.png   # exit 0, ~80 KB png
+```
+
+The fix is **three system packages**, not files copied into the browser bundle.
+That distinction matters: `npx playwright install` deletes and re-extracts bundles
+whenever the browser revision changes, so an in-bundle fix is lost at the next
+revision bump. Exactly that happened on this machine once.
+
+| Missing library | Package | Provides |
+| --- | --- | --- |
+| `libxml2.so.2` | `libxml2-legacy` (official `extra`) | `libxml2.so=2-64` |
+| `libicu{data,i18n,uc}.so.74` | `icu74` (AUR) | `libicu*.so=74` |
+| 6 × `libflite_cmu_*.so.1` | `flite-voices-extra` (AUR) | `cmu_grapheme_lang`, `cmu_grapheme_lex`, `cmu_time_awb`, `cmu_us_awb`, `cmu_us_kal`, `cmu_us_rms` |
+
+**Do not use `playwright-webkit-flite-deps`** (also AUR). Its PKGBUILD copies only
+`libflite_cmu_grapheme*` — 2 of the 6 flite libraries the binary lists as
+`DT_NEEDED` — so WebKit still refuses to start after installing it.
+
+Why system libraries reach the process at all, given the wrapper looks hermetic:
+the bundle wrapper does
+`export LD_LIBRARY_PATH="${MYDIR}/lib:${MYDIR}/sys/lib"`, a plain assignment with
+no `$LD_LIBRARY_PATH:` prefix, so any inherited `LD_LIBRARY_PATH` is discarded.
+But the binary carries no `RPATH`/`RUNPATH` (`objdump -p` shows none), so the
+loader falls through to `/etc/ld.so.cache`, where `/usr/lib` already is.
+
+It is a **soname mismatch**, not a missing package: the WebKit bundle is built for
+Ubuntu noble (icu `.so.74`, `libxml2.so.2`) while this host is Arch (icu `.so.78`,
+`libxml2.so.16`). `npx playwright install-deps` cannot help — it prints "your OS is
+not officially supported by Playwright" and then calls `apt-get`, which does not
+exist here. And never symlink a `.so.78` as `.so.74`: a soname is an ABI promise,
+not a label.
+
+Check the whole thing in one line, using the wrapper's own `LD_LIBRARY_PATH`:
 
 ```bash
 W=~/.cache/ms-playwright/webkit-2388
 LD_LIBRARY_PATH="$W/minibrowser-wpe/lib:$W/minibrowser-wpe/sys/lib" \
-  ldd "$W/minibrowser-wpe/bin/MiniBrowser" | grep "not found"
-# libicudata.so.74, libicui18n.so.74, libicuuc.so.74, libxml2.so.2
+  ldd "$W/minibrowser-wpe/bin/MiniBrowser" | grep "not found"   # empty = it will load
 ```
 
-It is a **soname mismatch**, not a missing package: WebKit is built for Ubuntu
-noble (icu `.so.74`, `libxml2.so.2`) and this host is Arch (icu `.so.78`,
-`libxml2.so.16`). `npx playwright install-deps` cannot help — it prints "your OS
-is not officially supported by Playwright" and then calls `apt-get`, which does
-not exist here.
-
-So **`--project=webkit` failures on this host are environmental, not your test's
-fault.** Verify with `--project=chromium`, and never run the full suite to make a
-point. An earlier project on this machine fixed WebKit by copying the Ubuntu
-libraries into `minibrowser-wpe/lib/`, but `npx playwright install` wipes that
-bundle whenever the revision changes, so never assume the fix is still in place.
-
-Observed end to end on 2026-12-06, no test file involved:
-
-```bash
-npx playwright screenshot --browser=chromium <url> /tmp/ok.png   # exit 0, 74 KB png
-npx playwright screenshot --browser=webkit   <url> /tmp/no.png   # exit 1, "Host system is missing dependencies to run browsers"
-```
-
-Chromium and Firefox are the zero-setup targets.
+`icu74` is built with `--enable-renaming`, so its symbols are version-suffixed and
+ICU 74 coexists with the system ICU 78 with no ABI clash. Chromium and Firefox
+never needed any of this.
 
 ## Test conventions
 
