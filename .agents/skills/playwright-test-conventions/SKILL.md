@@ -1,10 +1,10 @@
 ---
 name: playwright-test-conventions
-description: "Trigger: escribir un test, spec.ts, nuevo test, test.step, tag, annotation, locator, aserción. Write or extend Playwright specs in this project's conventions."
+description: "Trigger: escribir un test, spec.ts, nuevo test, test.step, tag, annotation, locator, aserción, POM, page object. Write or extend Playwright specs in this project's conventions."
 license: Apache-2.0
 metadata:
   author: "ronal"
-  version: "1.0"
+  version: "1.1"
 ---
 
 # Skill: playwright-test-conventions
@@ -50,6 +50,31 @@ load to migrate an untouched old spec, to review or debug someone else's test
     Prettier is configured for 2 spaces and would rewrite the whole file.
 12. **New specs only.** An old spec you edit gets the convention on what you add;
     do not rewrite the rest.
+13. **Locators and URLs live in the page object; assertions stay in the test.**
+    The spec never calls `page.getByRole(...)` or `page.goto(...)` on a page you
+    already modelled. Route it through a page method (`sandbox.goto()`) or a
+    public locator field (`sandbox.pizzaCheckbox`). See *POM Boundary* below.
+
+## POM Boundary
+
+The page object owns *how*; the test owns *what* and *whether it is right*.
+
+- **Ownership decides placement.** Ask who can own the fact: the `'./'` route
+  and its relation to `use.baseURL`, an accessible-name quirk, an action
+  sequence. If exactly one answer exists, it belongs in the page object. A URL
+  or locator repeated in the spec is duplicated knowledge — it does not fail
+  today, it fails the day the route changes.
+- **One method per intent, not per call.** `checkPizza()` is intent;
+  `clickPizzaCheckbox()` / `getPizzaCheckbox()` / `isPizzaChecked()` are
+  indirection with nothing inside. Expose the locator
+  (`readonly pizzaCheckbox`) and let the test assert on it.
+- **The page object's `page` stays `private`.** Encapsulation is deliberate:
+  TypeScript rejects `sandbox.page.goto(...)` at compile time. Nothing at
+  runtime blocks a raw `page.goto(...)` in a spec, so this is a design rule,
+  not a lint rule — enforce it in review.
+- **A raw `page.goto()` in the test is correct when the test owns the data:**
+  a navigation whose `Response` you need (status, redirect), or one that
+  belongs to no modelled page. Everything else goes in the page object.
 
 ## Decision Gates
 
@@ -62,6 +87,8 @@ load to migrate an untouched old spec, to review or debug someone else's test
 | Test must be filterable | tag from the closed list |
 | Editing an existing spec | Apply the convention only to the new code |
 | Writing a second test in a file | Root level, after the `describe`; never nested in it |
+| Locator or URL already lives in the page object | Call the page method/field; never repeat it in the spec |
+| The test needs the navigation `Response` (status, redirect) | `page.goto()` in the test is correct — the test owns that data |
 
 ## Execution Steps
 
