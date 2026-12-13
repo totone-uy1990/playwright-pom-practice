@@ -9,3 +9,10 @@ node_modules/
 
 # Playwright CLI exploration artifacts (DOM snapshots, screenshots)
 /.playwright-cli/
+
+# Local secrets: API tokens, credentials. Never commit these.
+# `.env.*` covers .env.local, .env.ci, ... while keeping a committable
+# .env.example with the variable names and no values.
+.env
+.env.*
+!.env.example
