@@ -7,3 +7,10 @@ playwright/.auth/
 package-lock.json
 .atl/
 .agents/
+
+# Los specs y las pages siguen la convención del skill
+# `playwright-test-conventions` (regla 11: 4 espacios). Prettier está en
+# `tabWidth: 2`, así que acá formatearía justo lo contrario a lo convenido.
+# Ojo: van SOLO acá, no en `ignores` de `eslint.config.mjs` — el plugin de
+# Playwright se aplica a `tests/**/*.spec.ts` y ahí el lint sigue corriendo.
+tests/
